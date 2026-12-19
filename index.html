@@ -3,8 +3,15 @@
 @media(max-width:430px){.modes{gap:4px}.modes button{font-size:13px;padding:10px 3px}}
 @media(max-width:370px){.modes button{flex:1 1 45%}}
 .quick h2{margin:0;font-size:25px}.quick span{color:var(--muted);font-weight:400}
+.quick h2{font-size:25px;margin:0 0 9px}
+.quick-list{list-style:none;margin:0;padding:0}
+.quick-list li{padding:11px 0;border-top:1px solid var(--line)}
+.quick-list li:first-child{border-top:none;padding-top:2px}
+.quick-list li:last-child{padding-bottom:0}
+.quick-list .translation{font-size:18px;line-height:1.4;font-weight:650;color:var(--ink);display:block;overflow-wrap:anywhere}
+.quick-list .sense{display:block;font-size:13px;line-height:1.45;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
 footer summary{cursor:pointer;padding:10px 0}
-</style></head><body><main><header><h1>Dictionario Anglese–Interlingua</h1><small>Josu Lavin · 2013 · English ↔ Interlingua</small></header><section class="search"><div class="field"><input type="search" id="q" aria-label="Dictionary search" placeholder="Search an English word…" autocomplete="off" autocorrect="off" spellcheck="false"><button id="clear" type="button" aria-label="Clear search">Clear</button></div><div class="modes"><button type="button" id="quick" aria-pressed="true">Quick</button><button type="button" id="exact" aria-pressed="false">All senses</button><button type="button" id="related" aria-pressed="false">Starts with</button><button type="button" id="reverse" aria-pressed="false">Interlingua</button></div></section><div id="status" role="status" aria-live="polite"></div><div id="results"></div><button id="more" hidden>Show more</button><footer><details><summary>About this dictionary</summary>Quick shows one suggested translation for an exact word or phrase. Use All senses for meanings, phrases and page numbers. Extracted from the supplied 454-page PDF. Page numbers refer to the original PDF. All senses prioritizes exact English headwords, then whole-word matches in English phrases and sense notes. Interlingua searches whole words in the translation text (or the unclassified entry text if no grammar marker is present). Source spellings and senses are retained; automated extraction may contain occasional errors. Original dictionary works offline in a browser with JavaScript enabled. Supplementary entries are separately sourced and loaded from additions.json when served online.<span id="supplementStatus"></span></details></footer></main><script id="data" type="application/json">[
+</style></head><body><main><header><h1>Dictionario Anglese–Interlingua</h1><small>Josu Lavin · 2013 · English ↔ Interlingua</small></header><section class="search"><div class="field"><input type="search" id="q" aria-label="Dictionary search" placeholder="Search an English word…" autocomplete="off" autocorrect="off" spellcheck="false"><button id="clear" type="button" aria-label="Clear search">Clear</button></div><div class="modes"><button type="button" id="quick" aria-pressed="true">Quick</button><button type="button" id="exact" aria-pressed="false">Detailed Search</button><button type="button" id="related" aria-pressed="false">Starts with</button><button type="button" id="reverse" aria-pressed="false">Interlingua</button></div></section><div id="status" role="status" aria-live="polite"></div><div id="results"></div><button id="more" hidden>Show more</button><footer><details><summary>About this dictionary</summary>Quick shows distinct translations for the exact word or phrase, with short sense labels. Detailed Search also includes related phrases, sense notes and PDF page numbers. Extracted from the supplied 454-page PDF. Page numbers refer to the original PDF. Detailed Search prioritizes exact English headwords, then whole-word matches in English phrases and sense notes. Interlingua searches whole words in the translation text (or the unclassified entry text if no grammar marker is present). Source spellings and senses are retained; automated extraction may contain occasional errors. Original dictionary works offline in a browser with JavaScript enabled. Supplementary entries are separately sourced and loaded from additions.json when served online.<span id="supplementStatus"></span></details></footer></main><script id="data" type="application/json">[
 ["A = la",[["r","(the note) [Mus] "],["i","n"],["r"," la "]],2],
 ["a bird in the hand is worth more than two in the bush",[["i","phr"],["r"," plus vale ave in le mano que cento volante "]],2],
 ["a certain something",[["i","phr"],["r"," un io non sape que "]],2],
@@ -62144,36 +62151,95 @@ const preferred=new Map(Object.entries({
  take:'prender',give:'dar',see:'vider',know:'saper',run:'currer',work:'laborar',
  think:'pensar',come:'venir',say:'dicer',want:'voler',eat:'mangiar'
 }));
-function quickSearch(term){
- let best=null;
- const target=preferred.get(term);
- for(let i=0;i<records.length;i++){
-  const r=records[i];
-  if(!r.keys.includes(term))continue;
-  const [head,parts]=entries[i];
-  const pos=parts.findIndex(([kind])=>kind==='i');
-  const raw=parts.slice(pos+1).map(p=>p[1]).join('').trim();
-  const gloss=raw.replace(/^(?:(?:\([^)]*\)|\[[^\]]*\])\s*)+/,'')
-    .replace(/\s+\[[^\]]*\]$/,'').replace(/\s+\S*-\S*\/\S*-\]$/,'').trim() || raw;
-  if(gloss.startsWith(')') || !gloss || !words(gloss) || /^[A-Za-z]+\]$/.test(gloss))continue;
-  const match=target && gloss.split(/[,;]/).find(x=>norm(x)===target);
-  const score=(match?1000:0)+(r.head===term?100:0)+(!r.notes?20:0)
-    +(parts[pos]?.[1].trim()==='n'?2:0)-(/[,;]/.test(gloss)?1:0);
-  if(!best || score>best.score)best={score,head:r.head===term?head.replace(/^·\s*/,''):term,value:match?match.trim():gloss};
+// A Quick result is a compact list of distinct direct senses, not a single guess.
+const posNames={n:'noun',v:'verb',vt:'verb',vi:'verb',adj:'adjective',adv:'adverb',prep:'preposition',pron:'pronoun',conj:'conjunction',interj:'interjection',phr:'phrase',npr:'proper noun',Abbrev:'abbreviation'};
+const posTag=/^(?:n|v|vt|vi|adj|adv|prep|pron|conj|interj|phr|npr|abbrev|num|indef|dem|rel|poss|impers|interrog|past|pres|def|w\/)(?:$|[.\s\/+])/i;
+function splitGloss(text){
+ const out=[];let start=0,round=0,square=0;
+ for(let i=0;i<text.length;i++){
+  const c=text[i];if(c==='(')round++;else if(c===')')round=Math.max(0,round-1);
+  else if(c==='[')square++;else if(c===']')square=Math.max(0,square-1);
+  else if((c===','||c===';')&&!round&&!square){out.push(text.slice(start,i).trim());start=i+1;}
  }
- if(!best){
+ out.push(text.slice(start).trim());return out.filter(Boolean);
+}
+function quickSense(i,term){
+ const [head,parts]=entries[i];
+ // The first italic token can be gender or an inline note, not the part of speech.
+ const pos=parts.findIndex(([kind,value])=>kind==='i'&&posTag.test(value.trim()));
+ const type=pos<0?'':parts[pos][1].trim().replace(/\s*—\s*$/,'');
+ const note=pos<0?'':parts.slice(0,pos).map(p=>p[1]).join('').trim();
+ // Multiword idioms filed under a single word are available in Detailed Search.
+ if(type==='phr'&&norm(head)===term&&!term.includes(' '))return null;
+ if(!term.includes(' ')&&/(?:^|\s|\()-(?:s|es)?(?:\s|\)|,|$)/i.test(note))return null;
+ const raw=parts.slice(pos<0?0:pos+1).map(p=>p[1]).join('').trim();
+ let gloss=raw.replace(/^(?:(?:\([^)]*\)|\[[^\]]*\])\s*)+/,'')
+   .replace(/\s+\[[^\]]*\]$/,'')
+   .replace(/\s+\S*-[^\s]*\/[^\s]*-\]$/,'')
+   .replace(/\s*¬[A-Z](?=\s|$|[,;])/g,'').replace(/\s*¬\s*(?=\p{Ll})/gu,', ').trim();
+ if(!gloss||!words(gloss)||gloss.startsWith(')')||/^[A-Za-z]+\]$/.test(gloss))return null;
+ const values=splitGloss(gloss).filter(v=>words(v));
+ if(!values.length)return null;
+ const sense=note.replace(/^\((.*)\)$/,'$1').trim();
+ return {pos:type,label:posNames[type]||type,sense,values,exact:records[i].head===term};
+}
+function collectQuick(term){
+ const exact=[],aliases=[];
+ for(let i=0;i<records.length;i++){
+  if(!records[i].keys.includes(term))continue;
+  const item=quickSense(i,term);
+  if(item)(item.exact?exact:aliases).push(item);
+ }
+ const groups=new Map(), exactValues=new Set(), target=preferred.get(term);
+ const addSense=(item,values)=>{
+  if(!values.length)return;
+  const key=norm(item.label)+'|'+norm(item.sense);
+  if(!groups.has(key))groups.set(key,{...item,values:[],seen:new Set()});
+  const group=groups.get(key);
+  for(const value of values){
+   const k=norm(value.replace(/\s*\([^)]*\)\s*$/,''));
+   if(!group.seen.has(k)){group.seen.add(k);group.values.push(value);}
+  }
+ };
+ for(const item of exact){
+  addSense(item,item.values);
+  for(const v of item.values)exactValues.add(norm(item.label)+'|'+norm(v.replace(/\s*\([^)]*\)\s*$/,'')));
+ }
+ for(const item of aliases){
+  addSense(item,item.values.filter(v=>!exactValues.has(norm(item.label)+'|'+norm(v.replace(/\s*\([^)]*\)\s*$/,'')))));
+ }
+ // Merge repetitions of the same translation set and part of speech while retaining the context labels.
+ const unique=new Map();
+ for(const group of groups.values()){
+  const key=norm(group.label)+'|'+group.values.map(norm).sort().join('|');
+  if(!unique.has(key))unique.set(key,{...group,contexts:new Set()});
+  const sense=unique.get(key);
+  if(group.sense)sense.contexts.add(group.sense);
+ }
+ const list=[...unique.values()].map(group=>({...group,sense:[...group.contexts].join('; ')}));
+ // Keep the old preferences as ordering only; exact same-spelling translations are also easy to find.
+ const first=target||term;
+ list.sort((a,b)=>Number(b.values.some(v=>norm(v)===first))-Number(a.values.some(v=>norm(v)===first)));
+ return list;
+}
+function quickSearch(term){
+ const senses=collectQuick(term);
+ if(!senses.length){
   status.textContent='No exact match';
-  empty('Try Starts with for suggestions or All senses for related phrases.');
+  empty('Try Starts with for suggestions or Detailed Search for related phrases.');
   return;
  }
- status.textContent='Quick translation';
- const card=document.createElement('article'), title=document.createElement('h2'), label=document.createElement('span');
- card.className='quick';
- label.textContent=best.head+' — ';
- title.lang='ia';label.lang='en';
- title.append(label,best.value);
- card.append(title);
- results.append(card);
+ status.textContent=fmt(senses.length)+(senses.length===1?' direct sense':' direct senses');
+ const card=document.createElement('article'), title=document.createElement('h2'), list=document.createElement('ul');
+ card.className='quick';title.textContent=term;title.lang='en';list.className='quick-list';
+ for(const sense of senses){
+  const item=document.createElement('li'), translation=document.createElement('span');
+  translation.className='translation';translation.lang='ia';translation.textContent=sense.values.join(', ');item.append(translation);
+  const label=[sense.label,sense.sense].filter(Boolean).join(' · ');
+  if(label){const meta=document.createElement('span');meta.className='sense';meta.lang='en';meta.textContent=label;item.append(meta);}
+  list.append(item);
+ }
+ card.append(title,list);results.append(card);
 }
 function search(){const term=norm(q.value);results.replaceChildren();shown=0;hits=[];more.hidden=true;if(!term){status.textContent=fmt(originalCount)+' source entries'+(entries.length>originalCount?' · '+fmt(entries.length-originalCount)+' supplementary entries':'');empty('Type a word to see its translations.');return}if(mode==='quick')return quickSearch(term);hits=find(term,mode);status.textContent=fmt(hits.length)+(hits.length===1?' match':' matches')+' · '+({exact:'word + phrases',related:'starts with',reverse:'Interlingua → English'}[mode]);if(!hits.length){empty('No matches. Try another spelling or search mode.');return}add(100)}
 function setMode(m){mode=m;for(const k of ['quick','exact','related','reverse'])document.getElementById(k).setAttribute('aria-pressed',m===k);q.placeholder=m==='reverse'?'Search an Interlingua word…':'Search an English word…';search()}
